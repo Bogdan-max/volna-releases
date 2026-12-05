@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Царь Музик — клиент Яндекс Музыки для Android</title>
+<meta name="description" content="Царь Музик — быстрый клиент Яндекс Музыки для Android: «Моя волна», голосовой помощник «Джарвис», авто-режим, офлайн и обновления из приложения.">
+<link rel="icon" href="icon.png">
+<style>
+  :root {
+    --bg: #070b14;
+    --panel: rgba(255, 255, 255, 0.045);
+    --line: rgba(134, 231, 255, 0.16);
+    --text: #e8f1ff;
+    --muted: #93a6c4;
+    --cyan: #86e7ff;
+    --blue: #4cb8ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background:
+      radial-gradient(900px 500px at 15% -10%, rgba(76, 184, 255, 0.18), transparent 60%),
+      radial-gradient(800px 600px at 90% 10%, rgba(134, 231, 255, 0.10), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh;
+  }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+
+  header.hero { text-align: center; padding: 72px 0 40px; }
+  .icon {
+    width: 112px; height: 112px; border-radius: 26px;
+    box-shadow: 0 18px 60px rgba(76, 184, 255, 0.35), 0 0 0 1px rgba(255,255,255,.08);
+  }
+  h1 { font-size: clamp(34px, 6vw, 56px); margin: 22px 0 8px; letter-spacing: -0.02em; }
+  .tagline { color: var(--muted); font-size: clamp(15px, 2.4vw, 19px); margin: 0 auto; max-width: 620px; }
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 30px 0 14px; }
+  .btn {
+    display: inline-block; padding: 14px 26px; border-radius: 14px;
+    font-weight: 700; font-size: 16px; transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .btn:hover { transform: translateY(-1px); text-decoration: none; }
+  .btn.primary {
+    color: #04121f;
+    background: linear-gradient(135deg, var(--cyan), var(--blue));
+    box-shadow: 0 10px 30px rgba(76, 184, 255, 0.35);
+  }
+  .btn.ghost { color: var(--text); border: 1px solid var(--line); }
+  .meta { color: var(--muted); font-size: 14px; min-height: 20px; }
+
+  section { padding: 28px 0; }
+  h2 { font-size: clamp(22px, 3.4vw, 30px); margin: 0 0 18px; letter-spacing: -0.01em; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 18px;
+    padding: 20px 20px 18px; backdrop-filter: blur(8px);
+  }
+  .card h3 { margin: 0 0 8px; font-size: 17px; color: var(--cyan); }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+
+  .shot { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; }
+  .shot .phone {
+    width: min(300px, 78vw); border-radius: 30px; overflow: hidden;
+    border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+    background: #0b1020;
+  }
+  .shot .phone img { display: block; width: 100%; }
+  .shot .text { flex: 1 1 300px; }
+  .shot .text p { color: var(--muted); }
+
+  ol { padding-left: 22px; color: var(--muted); }
+  ol li { margin: 8px 0; }
+  .note { color: var(--muted); font-size: 13px; margin-top: 18px; }
+
+  footer { color: var(--muted); font-size: 14px; text-align: center; padding: 36px 0 48px; }
+</style>
+</head>
+<body>
+  <header class="hero wrap">
+    <img class="icon" src="icon.png" alt="Иконка Царь Музик">
+    <h1>Царь Музик</h1>
+    <p class="tagline">Клиент Яндекс Музыки для Android: «Моя волна», голосовой «Джарвис», авто-режим и офлайн. Тихо, быстро, с характером.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/Bogdan-max/volna-releases/releases/latest/download/YandexMusicLite.apk">Скачать APK</a>
+      <a class="btn ghost" href="https://github.com/Bogdan-max/volna-releases/releases">Все версии</a>
+    </div>
+    <p class="meta" id="meta">Android 7.1+ · обновления прямо из приложения</p>
+  </header>
+
+  <main class="wrap">
+    <section>
+      <div class="grid">
+        <article class="card"><h3>Яндекс Музыка</h3><p>Каталог, плейлисты, лайки и «Моя волна» в одном лёгком плеере.</p></article>
+        <article class="card"><h3>Без Плюса</h3><p>Если подписки нет — треки ищутся во внешнем каталоге, «Волна» продолжает играть.</p></article>
+        <article class="card"><h3>Джарвис</h3><p>Голосом: включить трек или артиста, громче/тише, что играет, повтор, лайк, время, погода.</p></article>
+        <article class="card"><h3>В авто</h3><p>Режим для магнитолы: крупные кнопки, мини-плеер и управление с руля.</p></article>
+        <article class="card"><h3>Офлайн</h3><p>Скачивание треков и альбомов, резерв места и автозагрузка лайкнутого.</p></article>
+        <article class="card"><h3>Обновления</h3><p>Новые версии ставятся из приложения — аккаунт и настройки сохраняются.</p></article>
+      </div>
+    </section>
+
+    <section class="shot">
+      <div class="phone"><img src="wave.jpg" alt="Экран «Моя волна» с фигурой Джарвиса"></div>
+      <div class="text">
+        <h2>Музыка, которая выглядит как музыка</h2>
+        <p>Фигура «Джарвиса» на «Волне» дышит вместе с треком: бас качает ядро, середина крутит кольца, верх зажигает лучи спектра. Цвет — на выбор: голубой, зелёный, фиолетовый, алый или оранжевый.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Как установить</h2>
+      <ol>
+        <li>Скачай APK по кнопке выше.</li>
+        <li>Открой файл и разреши установку из этого источника.</li>
+        <li>Войди в свой аккаунт — дальше всё как обычно.</li>
+      </ol>
+      <p class="note">Неофициальный клиент. «Яндекс Музыка» — сервис Яндекса; приложение не связано с компанией.</p>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    Царь Музик · <a href="https://github.com/Bogdan-max/volna-releases">GitHub</a>
+  </footer>
+
+  <script>
+    fetch('https://api.github.com/repos/Bogdan-max/volna-releases/releases/latest')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (rel) {
+        if (rel && rel.tag_name) {
+          document.getElementById('meta').textContent =
+            'Последняя версия ' + rel.tag_name + ' · Android 7.1+ · обновления из приложения';
+        }
+      })
+      .catch(function () {});
+  </script>
+</body>
+</html>
