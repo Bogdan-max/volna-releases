@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Слушать трек</title>
+<meta name="description" content="Одна ссылка на трек: Яндекс Музыка, Spotify, YouTube Music, Apple Music, Deezer.">
+<style>
+  :root {
+    --bg: #070b14;
+    --panel: rgba(255, 255, 255, 0.05);
+    --line: rgba(134, 231, 255, 0.18);
+    --text: #e8f1ff;
+    --muted: #93a6c4;
+    --cyan: #86e7ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background: radial-gradient(1200px 600px at 50% -10%, #132036 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+  }
+  .card {
+    width: 100%; max-width: 420px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: 22px;
+    backdrop-filter: blur(14px);
+  }
+  .top { display: flex; gap: 16px; align-items: center; margin-bottom: 20px; }
+  .cover {
+    width: 84px; height: 84px; border-radius: 16px; object-fit: cover;
+    background: rgba(255,255,255,0.06); flex: none;
+  }
+  .title { font-size: 19px; font-weight: 800; margin: 0 0 4px; line-height: 1.25; }
+  .artist { font-size: 14px; color: var(--muted); margin: 0; }
+  .label { font-size: 11px; letter-spacing: 1.4px; font-weight: 800; color: var(--muted); margin: 0 0 10px; }
+  a.row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 13px 16px; margin-bottom: 8px;
+    border-radius: 14px;
+    background: rgba(255,255,255,0.045);
+    border: 1px solid rgba(255,255,255,0.07);
+    color: var(--text); text-decoration: none;
+    font-size: 15px; font-weight: 600;
+    transition: background .15s ease, border-color .15s ease;
+  }
+  a.row:hover { background: rgba(134,231,255,0.10); border-color: rgba(134,231,255,0.30); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); flex: none; }
+  .note { font-size: 12px; color: var(--muted); margin: 16px 0 0; line-height: 1.5; }
+  .empty { color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top">
+    <img class="cover" id="cover" alt="" referrerpolicy="no-referrer">
+    <div>
+      <h1 class="title" id="title">Слушать трек</h1>
+      <p class="artist" id="artist">Выбери свой сервис</p>
+    </div>
+  </div>
+  <p class="label">СЛУШАТЬ В</p>
+  <div id="rows"></div>
+  <p class="note" id="note"></p>
+</div>
+
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var yandexId = (params.get('ya') || '').replace(/\D/g, '');
+  var title = params.get('t') || '';
+  var artist = params.get('a') || '';
+  var cover = params.get('c') || '';
+
+  var titleEl = document.getElementById('title');
+  var artistEl = document.getElementById('artist');
+  var coverEl = document.getElementById('cover');
+  var rowsEl = document.getElementById('rows');
+  var noteEl = document.getElementById('note');
+
+  if (title) titleEl.textContent = title;
+  if (artist) artistEl.textContent = artist;
+  if (cover) coverEl.src = cover;
+
+  function add(name, url) {
+    var a = document.createElement('a');
+    a.className = 'row';
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    var dot = document.createElement('span');
+    dot.className = 'dot';
+    a.appendChild(dot);
+    a.appendChild(document.createTextNode(name));
+    rowsEl.appendChild(a);
+  }
+
+  // The services a Yandex track can be opened in. Apple Music is resolved through its own catalogue,
+  // because a copied /us/ link lands in the American store and can open a different edition there.
+  if (yandexId) add('Яндекс Музыка', 'https://music.yandex.ru/track/' + yandexId);
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  if (!title || !artist) {
+    noteEl.textContent = 'Название или исполнитель не переданы: ниже только сервисы, которые открываются по id.';
+  }
+
+  // Spotify and YouTube Music are found by the name: their catalogues need no account for a search page
+  if (title && artist) {
+    var q = encodeURIComponent(artist + ' ' + title);
+    add('Spotify — найти', 'https://open.spotify.com/search/' + q);
+    add('YouTube Music — найти', 'https://music.youtube.com/search?q=' + q);
+    add('Deezer — найти', 'https://www.deezer.com/search/' + q);
+  }
+
+  // Apple Music by its own lookup: the answer is the exact track, without a country in the link
+  if (title && artist) {
+    var itunes = 'https://itunes.apple.com/search?term=' +
+      encodeURIComponent(artist + ' ' + title) + '&media=music&entity=song&limit=5';
+    fetch(itunes).then(function (r) { return r.json(); }).then(function (data) {
+      var results = (data && data.results) || [];
+      var want = title.toLowerCase().trim();
+      var exact = null;
+      for (var i = 0; i < results.length; i++) {
+        var name = (results[i].trackName || '').toLowerCase().trim();
+        if (name === want || name.indexOf(want) >= 0 || want.indexOf(name) >= 0) { exact = results[i]; break; }
+      }
+      var pick = exact || results[0];
+      if (pick && pick.trackId) {
+        // No /us/ in the address: the store follows the visitor's own region
+        add('Apple Music', 'https://music.apple.com/album/' + pick.collectionId + '?i=' + pick.trackId);
+      }
+    }).catch(function () { /* the other services are already on the page */ });
+  }
+
+  noteEl.textContent = 'VK Музыка не указана: у этого сервиса нет публичного каталога, прямой ссылки на трек получить нельзя, а поисковая ссылка открывала главную страницу вместо песни.';
+})();
+</script>
+</body>
+</html>
