@@ -77,13 +77,30 @@
   var artist = p.get('a') || '';
   var cover = p.get('c') || '';
 
-  // Direct pages come from the app: it knows the exact track, so no guessing by name here
+  // Direct pages come from the app: it knows the exact track, so no guessing by name here.
+  // A bare id is what the app sends now (it keeps the link short); a full address is still accepted,
+  // because links shared by an older version carry those.
+  function service(kind, value) {
+    if (!value) return '';
+    if (value.indexOf('http') === 0) return value;
+    if (kind === 'sp') return 'https://open.spotify.com/track/' + value;
+    if (kind === 'ap') {
+      var parts = value.split(':');
+      return parts.length === 2
+        ? 'https://music.apple.com/album/' + parts[0] + '?i=' + parts[1]
+        : 'https://music.apple.com/album/' + value;
+    }
+    if (kind === 'yt') return 'https://music.youtube.com/watch?v=' + value;
+    if (kind === 'dz') return 'https://www.deezer.com/track/' + value;
+    return '';
+  }
+
   var links = [
     ['Яндекс Музыка', p.get('ya_url') || (yandexId ? 'https://music.yandex.ru/track/' + yandexId : '')],
-    ['Spotify', p.get('sp') || ''],
-    ['YouTube Music', p.get('yt') || ''],
-    ['Apple Music', p.get('ap') || ''],
-    ['Deezer', p.get('dz') || '']
+    ['Spotify', service('sp', p.get('sp'))],
+    ['YouTube Music', service('yt', p.get('yt'))],
+    ['Apple Music', service('ap', p.get('ap'))],
+    ['Deezer', service('dz', p.get('dz'))]
   ];
 
   if (title) document.getElementById('title').textContent = title;
