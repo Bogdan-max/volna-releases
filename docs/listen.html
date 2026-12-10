@@ -53,7 +53,6 @@
   a.row:hover { background: rgba(134,231,255,0.10); border-color: rgba(134,231,255,0.30); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); flex: none; }
   .note { font-size: 12px; color: var(--muted); margin: 16px 0 0; line-height: 1.5; }
-  .empty { color: var(--muted); font-size: 14px; }
 </style>
 </head>
 <body>
@@ -72,76 +71,65 @@
 
 <script>
 (function () {
-  var params = new URLSearchParams(location.search);
-  var yandexId = (params.get('ya') || '').replace(/\D/g, '');
-  var title = params.get('t') || '';
-  var artist = params.get('a') || '';
-  var cover = params.get('c') || '';
+  var p = new URLSearchParams(location.search);
+  var yandexId = (p.get('ya') || '').replace(/\D/g, '');
+  var title = p.get('t') || '';
+  var artist = p.get('a') || '';
+  var cover = p.get('c') || '';
 
-  var titleEl = document.getElementById('title');
-  var artistEl = document.getElementById('artist');
-  var coverEl = document.getElementById('cover');
-  var rowsEl = document.getElementById('rows');
-  var noteEl = document.getElementById('note');
+  // Direct pages come from the app: it knows the exact track, so no guessing by name here
+  var links = [
+    ['Яндекс Музыка', p.get('ya_url') || (yandexId ? 'https://music.yandex.ru/track/' + yandexId : '')],
+    ['Spotify', p.get('sp') || ''],
+    ['YouTube Music', p.get('yt') || ''],
+    ['Apple Music', p.get('ap') || ''],
+    ['Deezer', p.get('dz') || '']
+  ];
 
-  if (title) titleEl.textContent = title;
-  if (artist) artistEl.textContent = artist;
-  if (cover) coverEl.src = cover;
+  if (title) document.getElementById('title').textContent = title;
+  if (artist) document.getElementById('artist').textContent = artist;
+  if (cover) document.getElementById('cover').src = cover;
 
-  function add(name, url) {
+  var rows = document.getElementById('rows');
+  var shown = 0;
+  links.forEach(function (item) {
+    if (!item[1]) return;
+    shown++;
     var a = document.createElement('a');
     a.className = 'row';
-    a.href = url;
+    a.href = item[1];
     a.target = '_blank';
     a.rel = 'noopener';
     var dot = document.createElement('span');
     dot.className = 'dot';
     a.appendChild(dot);
-    a.appendChild(document.createTextNode(name));
-    rowsEl.appendChild(a);
-  }
+    a.appendChild(document.createTextNode(item[0]));
+    rows.appendChild(a);
+  });
 
-  // The services a Yandex track can be opened in. Apple Music is resolved through its own catalogue,
-  // because a copied /us/ link lands in the American store and can open a different edition there.
-  if (yandexId) add('Яндекс Музыка', 'https://music.yandex.ru/track/' + yandexId);
-
-  function esc(s) {
-    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-
-  if (!title || !artist) {
-    noteEl.textContent = 'Название или исполнитель не переданы: ниже только сервисы, которые открываются по id.';
-  }
-
-  // Spotify and YouTube Music are found by the name: their catalogues need no account for a search page
-  if (title && artist) {
+  // Nothing was passed but the name: fall back to searches, which still reach the song
+  if (!shown && title && artist) {
     var q = encodeURIComponent(artist + ' ' + title);
-    add('Spotify — найти', 'https://open.spotify.com/search/' + q);
-    add('YouTube Music — найти', 'https://music.youtube.com/search?q=' + q);
-    add('Deezer — найти', 'https://www.deezer.com/search/' + q);
+    [['Яндекс Музыка', 'https://music.yandex.ru/search?text=' + q],
+     ['Spotify', 'https://open.spotify.com/search/' + q],
+     ['YouTube Music', 'https://music.youtube.com/search?q=' + q],
+     ['Deezer', 'https://www.deezer.com/search/' + q]].forEach(function (item) {
+      var a = document.createElement('a');
+      a.className = 'row';
+      a.href = item[1];
+      a.target = '_blank';
+      a.rel = 'noopener';
+      var dot = document.createElement('span');
+      dot.className = 'dot';
+      a.appendChild(dot);
+      a.appendChild(document.createTextNode(item[0] + ' — найти'));
+      rows.appendChild(a);
+    });
   }
 
-  // Apple Music by its own lookup: the answer is the exact track, without a country in the link
-  if (title && artist) {
-    var itunes = 'https://itunes.apple.com/search?term=' +
-      encodeURIComponent(artist + ' ' + title) + '&media=music&entity=song&limit=5';
-    fetch(itunes).then(function (r) { return r.json(); }).then(function (data) {
-      var results = (data && data.results) || [];
-      var want = title.toLowerCase().trim();
-      var exact = null;
-      for (var i = 0; i < results.length; i++) {
-        var name = (results[i].trackName || '').toLowerCase().trim();
-        if (name === want || name.indexOf(want) >= 0 || want.indexOf(name) >= 0) { exact = results[i]; break; }
-      }
-      var pick = exact || results[0];
-      if (pick && pick.trackId) {
-        // No /us/ in the address: the store follows the visitor's own region
-        add('Apple Music', 'https://music.apple.com/album/' + pick.collectionId + '?i=' + pick.trackId);
-      }
-    }).catch(function () { /* the other services are already on the page */ });
-  }
-
-  noteEl.textContent = 'VK Музыка не указана: у этого сервиса нет публичного каталога, прямой ссылки на трек получить нельзя, а поисковая ссылка открывала главную страницу вместо песни.';
+  document.getElementById('note').textContent =
+    'VK Музыки здесь нет: у сервиса нет публичного каталога, прямой ссылки на трек не существует, ' +
+    'а поисковая ссылка открывала главную страницу вместо песни.';
 })();
 </script>
 </body>
