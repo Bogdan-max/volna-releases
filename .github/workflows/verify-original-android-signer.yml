@@ -1,0 +1,98 @@
+name: Verify original Android signing credential
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  verify:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'Bogdan-max/volna-releases' &&
+      github.repository_id == '1484930233' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'Bogdan-max' &&
+      github.triggering_actor == 'Bogdan-max'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: android-signing
+    container:
+      # Linux/amd64 child manifest of Docker Official Image eclipse-temurin:21-jdk-noble.
+      image: docker.io/library/eclipse-temurin@sha256:06f327270060467879f070294ecf79e41423a181d275cebc5d8c8b9dcf3f2cde
+      options: --cap-drop=ALL --security-opt=no-new-privileges
+    steps:
+      - name: Refuse debug logging
+        if: runner.debug == '1'
+        shell: bash
+        run: exit 1
+      - name: Verify the original certificate and key entry (no signing)
+        if: success() && runner.debug != '1'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          exec 3>&1
+          exec >/dev/null 2>&1
+          d=''
+          finish() {
+            local rc=$?
+            trap - EXIT HUP INT TERM
+            if [[ -n "$d" ]]; then
+              rm -f -- "$d/store.p12" "$d/Verify.java" || rc=1
+              rmdir -- "$d" || rc=1
+            fi
+            if (( rc == 0 )); then
+              printf '%s\n' 'PASS: original certificate matched; private key entry opened. Nothing signed.' >&3
+            else
+              printf '%s\n' 'FAIL: credential verification did not complete successfully.' >&3
+            fi
+            exit "$rc"
+          }
+          trap finish EXIT
+          trap 'exit 1' HUP INT TERM
+          ulimit -c 0
+          [[ "$(stat -f -c %T /dev/shm)" == tmpfs ]]
+          d="$(mktemp -d -- /dev/shm/tsar-verify.XXXXXXXX)"
+          [[ "$(stat -c %a "$d")" == 700 ]]
+          : "${ANDROID_KEYSTORE_B64:?}" "${ANDROID_STORE_PASSWORD:?}" "${ANDROID_KEY_ALIAS:?}" "${ANDROID_KEY_PASSWORD:?}"
+          [[ ${#ANDROID_KEYSTORE_B64} -le 49152 ]]
+          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode >"$d/store.p12"
+          unset ANDROID_KEYSTORE_B64 JAVA_TOOL_OPTIONS JDK_JAVA_OPTIONS _JAVA_OPTIONS CLASSPATH LD_PRELOAD
+          [[ -s "$d/store.p12" && "$(stat -c %a "$d/store.p12")" == 600 ]]
+          cat >"$d/Verify.java" <<'JAVA'
+          import java.nio.file.*;
+          import java.io.*;
+          import java.security.*;
+          import java.security.cert.X509Certificate;
+          import java.util.*;
+          class Verify {
+            public static void main(String[] args) throws Exception {
+              if (Runtime.version().feature() != 21 || args.length != 1) throw new Exception();
+              char[] storePass = System.getenv("ANDROID_STORE_PASSWORD").toCharArray();
+              char[] keyPass = System.getenv("ANDROID_KEY_PASSWORD").toCharArray();
+              try {
+                String alias = System.getenv("ANDROID_KEY_ALIAS");
+                KeyStore store = KeyStore.getInstance("PKCS12");
+                try (InputStream input = Files.newInputStream(Path.of(args[0]))) {
+                  store.load(input, storePass);
+                }
+                if (!store.entryInstanceOf(alias, KeyStore.PrivateKeyEntry.class)) throw new Exception();
+                var cert = (X509Certificate)store.getCertificate(alias);
+                byte[] expected = HexFormat.of().parseHex("ace9699abd1bdc4505d601ccae8fdbcd427cfca0a77f2460c07ca4cf349e0a04");
+                if (!MessageDigest.isEqual(expected, MessageDigest.getInstance("SHA-256").digest(cert.getEncoded())))
+                  throw new Exception();
+                if (!(store.getKey(alias, keyPass) instanceof PrivateKey)) throw new Exception();
+              } finally {
+                Arrays.fill(storePass, '\0'); Arrays.fill(keyPass, '\0');
+              }
+            }
+          }
+          JAVA
+          HOME="$d" java -XX:-UsePerfData -XX:-CreateCoredumpOnCrash -Djava.awt.headless=true -Djava.io.tmpdir="$d" "$d/Verify.java" "$d/store.p12" 3>&-
