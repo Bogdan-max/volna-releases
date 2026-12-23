@@ -1,0 +1,225 @@
+name: Sign original 1.22.4 r1 from sealed staging (owner review)
+on:
+  workflow_dispatch: {}
+permissions: {}
+concurrency:
+  group: sign-original-1.22.4-r1
+  cancel-in-progress: false
+
+env:
+  APK: Tsar-v1.22.4-provider-UNSIGNED.apk
+  SRC: Tsar-v1.22.4-original-provider-source.zip
+  NOTICE: Tsar-v1.22.4-provider-NOTICES.zip
+
+jobs:
+  preflight:
+    if: github.repository == 'Bogdan-max/volna-releases' && github.repository_id == '1484930233' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.actor == 'Bogdan-max' && github.triggering_actor == 'Bogdan-max' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # GitHub requires push-level access to READ unpublished draft assets.
+    # This job only GETs the exact draft/assets, and has no signing environment.
+    permissions:
+      contents: write
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      sealed_sha: ${{ steps.seal.outputs.sealed_sha }}
+    steps:
+      - name: Verify three immutable draft assets and seal for protected signing job
+        id: seal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEBUG_MODE: ${{ runner.debug }}
+        shell: bash
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          [[ "${DEBUG_MODE:-0}" != 1 && "$(date -u +%s)" -lt "$(date -u -d 2026-12-23T18:00:00Z +%s)" ]]
+          work="$(mktemp -d "$RUNNER_TEMP/tsar-124r1.XXXXXXXX")"; cd "$work"
+          trap 'rm -f -- "$APK" "$SRC" "$NOTICE" input.tar recipient.pem meta.json; rmdir "$work" || true' EXIT
+          repo='repos/Bogdan-max/volna-releases'
+          gh api "$repo/releases/494687379" > meta.json
+          jq -e '.id==494687379 and .draft and .tag_name=="staging-1.22.4-r1" and .author.login=="Bogdan-max" and (.assets|length)==3' meta.json >/dev/null
+          fetch() {
+            local name="$1" id="$2" size="$3" hash="$4"
+            jq -e --arg n "$name" --argjson id "$id" --argjson sz "$size" --arg sha "sha256:$hash" '[.assets[]|select(.id==$id and .name==$n and .size==$sz and .digest==$sha and .state=="uploaded")]|length==1' meta.json >/dev/null
+            gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/$id" > "$name"
+            [[ "$(stat -c %s "$name")" == "$size" ]]
+            printf '%s  %s\n' "$hash" "$name" | sha256sum --check --status
+          }
+          fetch "$APK" 928403356 29875129 b646aa2365b9dd56c560da80eaf91a44a02021917e9bdc5eff288acfe50a2ecb
+          fetch "$SRC" 928403340 12089776 7d02bc12df97eb7135c93045d6ca08f3578f7a1c090315db75d0730feb8d72ec
+          fetch "$NOTICE" 928403341 75222 dd5559d4c0c71ca26e1b2c4467b9856b8a543d5ea73e346ed4c73ddae54387d8
+          unset GH_TOKEN
+          cat > recipient.pem <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIID6jCCAlKgAwIBAgIUNb15a/XHUig889aMADn3cZqHEDYwDQYJKoZIhvcNAQEL
+          BQAwLzEtMCsGA1UEAwwkVHNhciAxLjIyLjQgdGVtcG9yYXJ5IHRyYW5zcG9ydCBv
+          bmx5MB4XDTI2MTIyMzE0MDY0OFoXDTI2MTIyMzIxMDk0OFowLzEtMCsGA1UEAwwk
+          VHNhciAxLjIyLjQgdGVtcG9yYXJ5IHRyYW5zcG9ydCBvbmx5MIIBojANBgkqhkiG
+          9w0BAQEFAAOCAY8AMIIBigKCAYEA2Wf2wpSOiZp/9IZYpCGhljv24Tht1focobS+
+          68EyQ7AEmVzd3Xh6QFvne7iW5d4gV+v5zwUGCg7/eOU9B0bktp8NrbwxyYOlEUVi
+          uSplIO0JEWQML2tybKE2+P+i4023VZr7YHcPE1W8JE1xZkMldlI3vVxWWSLCM66H
+          l5q+c8g3P7KL50HLyRuDnc3V7jORMQqmUVW/POE6IVuKMJGXDjqd5FPkhfQ4vJ7I
+          W6Xo8ePzsWjlaZGu3GeUZozm16lLYNdwXlDPfbUcK+gkDD0tmdpzLp6SDhIJVgE0
+          GptU5HjSEvBlLFYV1mWVPvWFr2tsw/b90RpeGVBzgjQTLQq3ekzdeAiq+vfa8brk
+          +IaLlodF6RWoEzXLVqKgTMr3nBS9ljl3Jzlm4lwpsC0HHZnbkkvJtHNenDsmRTJN
+          hyS4ylFwEml8vVO0nRGRsUAdE6dhVnnhb44FmJ8LS6unfStVsz8SiLGedZNMXmuo
+          Cf5l20IAlt7wOA/CSsOXMSoLb3wfAgMBAAEwDQYJKoZIhvcNAQELBQADggGBAAlm
+          y+fGTLPzMFn84TevGwxwCd2vKqlE/bsTAAasNj3zZkz3Kldc8E0VE4Ci+Jk+iWyH
+          HSSIQq3sVAdvWyS73quuzXkS8M2ZV6xUi7KW6qlsiaiY9J6gTnse9nzKrJVGa8Lr
+          vBFgWcP1ev18x/AN+z9a+fk+fdR6R62HzAzos5Zk/Qhi5x9pZ1p/x+w9O8z2dTE6
+          Z6ol6dsuWHdG+JKtHpmcY6Ed1HdPeYjlKYntv8lVg88Ue9uaZv7OaV2+71JabAN1
+          xvz3a8mHM1T8bc9DcMgARXl2prUehsIe+rjNAzYEsrlXUhfFlWlMXx0j/3roy1xx
+          uzLz5Nss+yKJXmoPTmj8jyJsZ/fWnQIhM1goGmu9+Zg9FVdlqA0hwH3cqK+S20Ll
+          rWdYBXCTdPIIa/Fojiw5HqD2fkFz0BHpHjo5CPAYC2vW2sidQ5VuL5rvTc7/XC3B
+          5PT1zBGjl/91nEGrzbcxiu7qKs0psBGIVCsToYf0hGONhrs0j/Lu4iKcsmm7pg==
+          -----END CERTIFICATE-----
+          CERT
+          printf '%s  %s\n' f5b50e0f4e09d8edd2464d184ba9243f6ce2c44033e15045390d22542a888107 recipient.pem | sha256sum --check --status
+          tar --format=ustar --owner=0 --group=0 -cf input.tar -- "$APK" "$SRC" "$NOTICE"
+          openssl cms -encrypt -aes-256-gcm -binary -outform DER -in input.tar -out "$GITHUB_WORKSPACE/handoff.cms" -recip recipient.pem -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256 -keyopt rsa_mgf1_md:sha256
+          printf 'sealed_sha=%s\n' "$(sha256sum "$GITHUB_WORKSPACE/handoff.cms" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Upload ciphertext only
+        id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: v124-r1-encrypted-inputs-${{ github.run_id }}
+          path: handoff.cms
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  sign:
+    needs: preflight
+    if: github.repository == 'Bogdan-max/volna-releases' && github.repository_id == '1484930233' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.actor == 'Bogdan-max' && github.triggering_actor == 'Bogdan-max' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: android-signing
+    permissions:
+      actions: read
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      PIN: ace9699abd1bdc4505d601ccae8fdbcd427cfca0a77f2460c07ca4cf349e0a04
+    steps:
+      - name: Download this run's encrypted handoff
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.preflight.outputs.artifact_id }}
+          path: inbox
+          merge-multiple: true
+      - name: Authenticate encrypted envelope and verify exact inputs (no signing key in this step)
+        env:
+          TRANSPORT_KEY: ${{ secrets.TSAR_124_R1_TRANSPORT_KEY }}
+          SEALED_SHA: ${{ needs.preflight.outputs.sealed_sha }}
+          DEBUG_MODE: ${{ runner.debug }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          exec >/dev/null 2>&1
+          ulimit -c 0
+          [[ "${DEBUG_MODE:-0}" != 1 && "$(date -u +%s)" -lt "$(date -u -d 2026-12-23T18:00:00Z +%s)" ]]
+          [[ "$SEALED_SHA" =~ ^[0-9a-f]{64}$ && -f inbox/handoff.cms && ! -L inbox/handoff.cms && "$(stat -c %s inbox/handoff.cms)" -lt 45000000 ]]
+          printf '%s  %s\n' "$SEALED_SHA" inbox/handoff.cms | sha256sum --check --status
+          [[ "$(stat -f -c %T /dev/shm)" == tmpfs && -n "$TRANSPORT_KEY" ]]
+          d="$(mktemp -d /dev/shm/tsar-transport.XXXXXXXX)"
+          t="$(mktemp "$RUNNER_TEMP/tsar-input.XXXXXXXX")"
+          trap 'rm -f -- "$d/key.pem" "$t"; rmdir "$d"' EXIT
+          printf '%s\n' "$TRANSPORT_KEY" > "$d/key.pem"; unset TRANSPORT_KEY
+          openssl cms -decrypt -binary -inform DER -in inbox/handoff.cms -inkey "$d/key.pem" -out "$t"
+          python3 - "$t" <<'PY'
+          import hashlib, os, sys, tarfile
+          pins = {
+            os.environ["APK"]: (29875129, "b646aa2365b9dd56c560da80eaf91a44a02021917e9bdc5eff288acfe50a2ecb"),
+            os.environ["SRC"]: (12089776, "7d02bc12df97eb7135c93045d6ca08f3578f7a1c090315db75d0730feb8d72ec"),
+            os.environ["NOTICE"]: (75222, "dd5559d4c0c71ca26e1b2c4467b9856b8a543d5ea73e346ed4c73ddae54387d8"),
+          }
+          with tarfile.open(sys.argv[1], "r:") as archive:
+              seen=set()
+              for m in archive:
+                  if m.name not in pins or m.name in seen or m.type != tarfile.REGTYPE or m.size != pins[m.name][0]:
+                      raise ValueError("unexpected archive entry")
+                  seen.add(m.name)
+                  with archive.extractfile(m) as src:
+                      data=src.read(m.size+1)
+                  if len(data)!=m.size or hashlib.sha256(data).hexdigest()!=pins[m.name][1]:
+                      raise ValueError("invalid input digest")
+                  with open(m.name, "xb") as dest: dest.write(data)
+              if seen!=set(pins): raise ValueError("missing input")
+          PY
+      - name: Verify the Android tools, package, version and release manifest
+        run: |
+          set -euo pipefail
+          t="$ANDROID_HOME/build-tools/36.0.0"
+          printf '%s  %s\n' 3716d9311e55d2b0918a2fd9d54ba9e406c5f6abeea700b287f11259bc163dec "$t/lib/apksigner.jar" c5f559e946de5a9e7d58792181db20383b228877812136bc469d97ae00a43b0a "$t/zipalign" 1a6a396b9cd071f7040071fdd108718cb98c3c9f4960044f373b288993d19eb7 "$t/aapt2" | sha256sum --check --status
+          "$t/zipalign" -c -P 16 4 "$APK"
+          "$t/aapt2" dump badging "$APK" > badging.txt
+          grep -Eq "^package: name='io.github.spolzermod.volna' versionCode='227' versionName='1.22.4' " badging.txt
+          grep -Fxq "minSdkVersion:'25'" badging.txt
+          grep -Fxq "targetSdkVersion:'36'" badging.txt
+          "$t/aapt2" dump xmltree "$APK" --file AndroidManifest.xml > manifest.txt
+          if grep -Eq 'android:(debuggable|testOnly)\(|E: instrumentation([ (]|$)' manifest.txt; then exit 1; fi
+          if java -jar "$t/lib/apksigner.jar" verify "$APK" >/dev/null 2>&1; then exit 1; fi
+      - name: Sign pinned input only (protected, owner-reviewed)
+        env:
+          KEY_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          STORE_PASS: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          DEBUG_MODE: ${{ runner.debug }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          exec >/dev/null 2>&1
+          ulimit -c 0
+          [[ "${DEBUG_MODE:-0}" != 1 && "$(stat -f -c %T /dev/shm)" == tmpfs ]]
+          : "${KEY_B64:?}" "${KEY_ALIAS:?}" "${STORE_PASS:?}" "${KEY_PASS:?}"
+          [[ ${#KEY_B64} -le 49152 ]]
+          unset JAVA_TOOL_OPTIONS JDK_JAVA_OPTIONS _JAVA_OPTIONS CLASSPATH LD_PRELOAD
+          d="$(mktemp -d /dev/shm/tsar-original.XXXXXXXX)"
+          trap 'rm -f -- "$d/store.p12"; rmdir -- "$d"' EXIT
+          trap 'exit 1' HUP INT TERM
+          printf '%s' "$KEY_B64" | base64 --decode > "$d/store.p12"
+          unset KEY_B64
+          cert="$(keytool -exportcert -storetype PKCS12 -keystore "$d/store.p12" -storepass:env STORE_PASS -alias "$KEY_ALIAS" | sha256sum | cut -d' ' -f1)"
+          [[ "$cert" == "$PIN" ]]
+          printf '%s  %s\n' b646aa2365b9dd56c560da80eaf91a44a02021917e9bdc5eff288acfe50a2ecb "$APK" | sha256sum --check --status
+          mkdir out
+          java -XX:-UsePerfData -XX:-CreateCoredumpOnCrash -jar "$ANDROID_HOME/build-tools/36.0.0/lib/apksigner.jar" sign --ks "$d/store.p12" --ks-type PKCS12 --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out out/YandexMusicLite.apk "$APK"
+      - name: Verify signature, signer and complete ZIP payload
+        run: |
+          set -euo pipefail
+          t="$ANDROID_HOME/build-tools/36.0.0"
+          "$t/zipalign" -c -P 16 4 out/YandexMusicLite.apk
+          java -jar "$t/lib/apksigner.jar" verify --verbose --print-certs out/YandexMusicLite.apk > certificate.txt
+          grep -Fxq 'Verified using v2 scheme (APK Signature Scheme v2): true' certificate.txt
+          grep -Fxq 'Verified using v3 scheme (APK Signature Scheme v3): true' certificate.txt
+          grep -Fxq 'Number of signers: 1' certificate.txt
+          grep -Fxq "Signer #1 certificate SHA-256 digest: $PIN" certificate.txt
+          python3 - <<'PY'
+          import hashlib, os, zipfile
+          def contents(path):
+              with zipfile.ZipFile(path) as z:
+                  hashes = {}
+                  for entry in z.infolist():
+                      if entry.filename in hashes: raise ValueError('duplicate entry')
+                      with z.open(entry) as f: hashes[entry.filename] = hashlib.file_digest(f, 'sha256').digest()
+                  return hashes
+          if contents(os.environ['APK']) != contents('out/YandexMusicLite.apk'): raise ValueError('APK payload changed')
+          PY
+          (cd out; sha256sum YandexMusicLite.apk > SHA256SUMS)
+      - name: Upload signed artifact only; does not create a release or publish assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: original-1.22.4-r1-signed
+          path: |
+            out/YandexMusicLite.apk
+            out/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
