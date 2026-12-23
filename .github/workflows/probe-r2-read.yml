@@ -1,0 +1,22 @@
+name: Check read-only access to one pinned signing input
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.repository_id == '1484930233' && github.ref == 'refs/heads/main' && github.actor == 'Bogdan-max' && github.triggering_actor == 'Bogdan-max' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Fetch fixed notice asset through GitHub REST API
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          p="$(mktemp)"; trap 'rm -f -- "$p"' EXIT
+          gh api -H 'Accept: application/octet-stream' repos/Bogdan-max/volna-releases/releases/assets/927724522 > "$p"
+          test "$(stat -c %s "$p")" = 75148
+          printf '%s  %s\n' 98bf8e490e63c5b45a542704f171cc279e260073f5e9ec937a4604faf5dff396 "$p" | sha256sum --check --status
