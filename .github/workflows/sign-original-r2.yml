@@ -1,0 +1,145 @@
+name: Sign verified original 1.22.3 r2 (no release)
+on:
+  workflow_dispatch:
+    inputs:
+      draft_id:
+        description: Numeric ID of the owner-staged UNPUBLISHED r2 input draft
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: sign-original-1.22.3-r2
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: >-
+      github.repository == 'Bogdan-max/volna-releases' && github.repository_id == '1484930233' &&
+      github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+      github.actor == 'Bogdan-max' && github.triggering_actor == 'Bogdan-max' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Confirm read-only access to the private draft before asking for owner approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ inputs.draft_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$DRAFT_ID" =~ ^[1-9][0-9]{0,18}$ ]]
+          gh api "repos/Bogdan-max/volna-releases/releases/$DRAFT_ID" |
+            jq -e --argjson id "$DRAFT_ID" '.id==$id and .draft and .tag_name=="staging-1.22.3-r2" and .author.login=="Bogdan-max" and ([.assets[]|select(.state=="uploaded")|.digest]|contains(["sha256:13b90b4268782bb0d51c419d949906334e2cf38e5721123455c02c4c75857045","sha256:231a76a748f72db002d6975ed834a6a4faa9ad2058ebaf8b975256b7b59d0b33","sha256:98bf8e490e63c5b45a542704f171cc279e260073f5e9ec937a4604faf5dff396"]))' >/dev/null
+  sign:
+    needs: preflight
+    if: >-
+      github.repository == 'Bogdan-max/volna-releases' &&
+      github.repository_id == '1484930233' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && github.actor == 'Bogdan-max' &&
+      github.triggering_actor == 'Bogdan-max' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: android-signing
+    defaults:
+      run:
+        shell: bash
+    env:
+      PIN: ace9699abd1bdc4505d601ccae8fdbcd427cfca0a77f2460c07ca4cf349e0a04
+      APK: Tsar-1.22.3-original-open-unsigned.apk
+      SRC: Tsar-Original-1222-OpenCatalog-v1223-source-r2.zip
+      NOTICE: Tsar-Original-1222-OpenCatalog-v1223-NOTICES.zip
+    steps:
+      - name: Fetch and verify exact inputs (no signing secrets)
+        env:
+          DRAFT_ID: ${{ inputs.draft_id }}
+          GH_TOKEN: ${{ github.token }}
+          DEBUG_MODE: ${{ runner.debug }}
+        run: |
+          set -euo pipefail
+          [[ "${DEBUG_MODE:-0}" != 1 && "$DRAFT_ID" =~ ^[1-9][0-9]{0,18}$ ]]
+          repo='repos/Bogdan-max/volna-releases'
+          gh api "$repo/releases/$DRAFT_ID" > meta.json
+          jq -e --argjson id "$DRAFT_ID" '.id==$id and .draft and .tag_name=="staging-1.22.3-r2" and .author.login=="Bogdan-max"' meta.json >/dev/null
+          fetch() {
+            local name="$1" size="$2" hash="$3" id
+            id="$(jq -er --arg n "$name" --argjson sz "$size" --arg sha "sha256:$hash" '[.assets[]|select(.name==$n and .size==$sz and .digest==$sha and .state=="uploaded")]|if length==1 then .[0].id else error("asset missing") end' meta.json)"
+            gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/$id" > "$name"
+            [[ "$(stat -c %s "$name")" == "$size" ]]
+            printf '%s  %s\n' "$hash" "$name" | sha256sum --check --status
+          }
+          fetch "$APK" 29871597 13b90b4268782bb0d51c419d949906334e2cf38e5721123455c02c4c75857045
+          fetch "$SRC" 12079355 231a76a748f72db002d6975ed834a6a4faa9ad2058ebaf8b975256b7b59d0b33
+          fetch "$NOTICE" 75148 98bf8e490e63c5b45a542704f171cc279e260073f5e9ec937a4604faf5dff396
+      - name: Verify the Android tools, package, version and release manifest
+        run: |
+          set -euo pipefail
+          t="$ANDROID_HOME/build-tools/36.0.0"
+          printf '%s  %s\n' 3716d9311e55d2b0918a2fd9d54ba9e406c5f6abeea700b287f11259bc163dec "$t/lib/apksigner.jar" c5f559e946de5a9e7d58792181db20383b228877812136bc469d97ae00a43b0a "$t/zipalign" 1a6a396b9cd071f7040071fdd108718cb98c3c9f4960044f373b288993d19eb7 "$t/aapt2" | sha256sum --check --status
+          "$t/zipalign" -c -P 16 4 "$APK"
+          "$t/aapt2" dump badging "$APK" > badging.txt
+          grep -Eq "^package: name='io.github.spolzermod.volna' versionCode='226' versionName='1.22.3' " badging.txt
+          grep -Fxq "minSdkVersion:'25'" badging.txt
+          grep -Fxq "targetSdkVersion:'36'" badging.txt
+          "$t/aapt2" dump xmltree "$APK" --file AndroidManifest.xml > manifest.txt
+          if grep -Eq 'android:(debuggable|testOnly)\(|E: instrumentation([ (]|$)' manifest.txt; then exit 1; fi
+          if java -jar "$t/lib/apksigner.jar" verify "$APK" >/dev/null 2>&1; then exit 1; fi
+      - name: Sign pinned input only (protected, owner-reviewed)
+        env:
+          KEY_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          STORE_PASS: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          DEBUG_MODE: ${{ runner.debug }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          exec >/dev/null 2>&1
+          ulimit -c 0
+          [[ "${DEBUG_MODE:-0}" != 1 && "$(stat -f -c %T /dev/shm)" == tmpfs ]]
+          : "${KEY_B64:?}" "${KEY_ALIAS:?}" "${STORE_PASS:?}" "${KEY_PASS:?}"
+          [[ ${#KEY_B64} -le 49152 ]]
+          unset JAVA_TOOL_OPTIONS JDK_JAVA_OPTIONS _JAVA_OPTIONS CLASSPATH LD_PRELOAD
+          d="$(mktemp -d /dev/shm/tsar-original.XXXXXXXX)"
+          trap 'rm -f -- "$d/store.p12"; rmdir -- "$d"' EXIT
+          trap 'exit 1' HUP INT TERM
+          printf '%s' "$KEY_B64" | base64 --decode > "$d/store.p12"
+          unset KEY_B64
+          cert="$(keytool -exportcert -storetype PKCS12 -keystore "$d/store.p12" -storepass:env STORE_PASS -alias "$KEY_ALIAS" | sha256sum | cut -d' ' -f1)"
+          [[ "$cert" == "$PIN" ]]
+          printf '%s  %s\n' 13b90b4268782bb0d51c419d949906334e2cf38e5721123455c02c4c75857045 "$APK" | sha256sum --check --status
+          mkdir out
+          java -XX:-UsePerfData -XX:-CreateCoredumpOnCrash -jar "$ANDROID_HOME/build-tools/36.0.0/lib/apksigner.jar" sign --ks "$d/store.p12" --ks-type PKCS12 --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out out/YandexMusicLite.apk "$APK"
+      - name: Verify signature, signer and complete ZIP payload
+        run: |
+          set -euo pipefail
+          t="$ANDROID_HOME/build-tools/36.0.0"
+          "$t/zipalign" -c -P 16 4 out/YandexMusicLite.apk
+          java -jar "$t/lib/apksigner.jar" verify --verbose --print-certs out/YandexMusicLite.apk > certificate.txt
+          grep -Fxq 'Verified using v2 scheme (APK Signature Scheme v2): true' certificate.txt
+          grep -Fxq 'Verified using v3 scheme (APK Signature Scheme v3): true' certificate.txt
+          grep -Fxq 'Number of signers: 1' certificate.txt
+          grep -Fxq "Signer #1 certificate SHA-256 digest: $PIN" certificate.txt
+          python3 - <<'PY'
+          import hashlib, os, zipfile
+          def contents(path):
+              with zipfile.ZipFile(path) as z:
+                  hashes = {}
+                  for entry in z.infolist():
+                      if entry.filename in hashes: raise ValueError('duplicate entry')
+                      with z.open(entry) as f: hashes[entry.filename] = hashlib.file_digest(f, 'sha256').digest()
+                  return hashes
+          if contents(os.environ['APK']) != contents('out/YandexMusicLite.apk'): raise ValueError('APK payload changed')
+          PY
+          (cd out; sha256sum YandexMusicLite.apk > SHA256SUMS)
+      - name: Upload signed artifact only; does not create a release or publish assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: original-1.22.3-r2-signed
+          path: |
+            out/YandexMusicLite.apk
+            out/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
