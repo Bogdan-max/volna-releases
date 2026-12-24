@@ -51,7 +51,7 @@ jobs:
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" "platforms;android-37" "build-tools;36.0.0" >/dev/null
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" >/dev/null
           echo "sdk.dir=$ANDROID_HOME" > src/local.properties
 
           KS="$RUNNER_TEMP/release-keystore.p12"
@@ -66,9 +66,9 @@ jobs:
 
           APK="$(find app/build/outputs/apk/release -name '*.apk' | head -1)"
           [ -n "$APK" ]
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/cert.txt"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/cert.txt"
           grep -Fxq "Signer #1 certificate SHA-256 digest: $PIN" "$RUNNER_TEMP/cert.txt"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
           grep -Eq "^package: name='io.github.spolzermod.volna' versionCode='228' versionName='1.22.3' " "$RUNNER_TEMP/badging.txt"
           cp "$APK" "$RUNNER_TEMP/YandexMusicLite.apk"
 
@@ -113,10 +113,12 @@ jobs:
           PY
           sha256sum YandexMusicLite.apk tsar-zvuk-1.22.3-sources.zip THIRD-PARTY-NOTICES.txt LICENSE > SHA256SUMS.txt
           gh release create "${TAG}" \
-            --title "Царь Звук 1.22.3" \
+            --title "Р¦Р°СЂСЊ Р—РІСѓРє 1.22.3" \
             --notes-file release-notes-1.22.3.md \
             YandexMusicLite.apk \
             tsar-zvuk-1.22.3-sources.zip \
             THIRD-PARTY-NOTICES.txt \
             LICENSE \
             SHA256SUMS.txt
+
+
