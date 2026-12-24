@@ -63,12 +63,15 @@ jobs:
           export KEYSTORE_FILE="$KS" KEYSTORE_PASSWORD="$ANDROID_STORE_PASSWORD" KEY_ALIAS="$ANDROID_KEY_ALIAS" KEY_PASSWORD="$ANDROID_KEY_PASSWORD"
           java -cp gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain :app:assembleRelease --no-daemon
 
-          APK="$(find app/build/outputs/apk/release -name '*.apk' -print -quit)"
-          [ -n "$APK" ]
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/cert.txt"
-          grep -Fxq "Signer #1 certificate SHA-256 digest: $PIN" "$RUNNER_TEMP/cert.txt"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
-          grep -Eq "^package: name='io.github.spolzermod.volna' versionCode='228' versionName='1.22.3' " "$RUNNER_TEMP/badging.txt"
+          APK="$(find app/build/outputs/apk/release -name '*.apk' -print -quit || true)"
+          echo "APK=$APK"
+          [ -f "$APK" ] || { find app/build/outputs -maxdepth 4 -type f | head -40; exit 1; }
+          TOOLS="$ANDROID_HOME/build-tools/37.0.0"
+          java -jar "$TOOLS/lib/apksigner.jar" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/cert.txt" || { echo "apksigner verify failed"; cat "$RUNNER_TEMP/cert.txt"; exit 1; }
+          grep -Fxq "Signer #1 certificate SHA-256 digest: $PIN" "$RUNNER_TEMP/cert.txt" || { echo "certificate mismatch"; cat "$RUNNER_TEMP/cert.txt"; exit 1; }
+          "$TOOLS/aapt2" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
+          head -1 "$RUNNER_TEMP/badging.txt"
+          grep -Eq "^package: name='io.github.spolzermod.volna' versionCode='228' versionName='1.22.3' " "$RUNNER_TEMP/badging.txt" || { echo "badging mismatch"; head -5 "$RUNNER_TEMP/badging.txt"; exit 1; }
           cp "$APK" "$RUNNER_TEMP/YandexMusicLite.apk"
 
           cp "$RUNNER_TEMP/YandexMusicLite.apk" "$GITHUB_WORKSPACE/YandexMusicLite.apk"
