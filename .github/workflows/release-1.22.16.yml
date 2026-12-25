@@ -12,7 +12,7 @@ concurrency:
 
 env:
   SRC_ZIP: builds/1.22.16/tsar-zvuk-1.22.16-sources.zip
-  SRC_SHA: b294ef8e83054d9d9ed324d6e511cae6f62701f48a0cb34ea8e1ea626c627f53
+  SRC_SHA: 7a86940918cb8d1bb83e9834cd5801017c02d08f3e98e9fa8c643ed5bfeda81e
   PIN: ace9699abd1bdc4505d601ccae8fdbcd427cfca0a77f2460c07ca4cf349e0a04
   TAG: v1.22.16
 
