@@ -1,0 +1,125 @@
+name: Release 1.24.0 (build and sign, owner review)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-1.24.0
+  cancel-in-progress: false
+
+env:
+  SRC_ZIP: builds/1.24.0/tsar-zvuk-1.24.0-sources.zip
+  SRC_SHA: bdee8157fbe278643745cfb70d53a058af80b52d5d8cd93e98a006f9a50414f8
+  PIN: ace9699abd1bdc4505d601ccae8fdbcd427cfca0a77f2460c07ca4cf349e0a04
+  TAG: v1.24.0
+
+jobs:
+  build:
+    if: github.repository == 'Bogdan-max/volna-releases' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.actor == 'Bogdan-max'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: android-signing
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify source archive
+        run: |
+          set -euo pipefail
+          echo "${SRC_SHA}  ${SRC_ZIP}" | sha256sum --check --status
+          mkdir -p src
+          unzip -q "${SRC_ZIP}" -d src
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build release APK with production keystore
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          YANDEX_DEVICE_SECRET: ${{ secrets.YANDEX_DEVICE_SECRET }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" >/dev/null
+          echo "sdk.dir=$ANDROID_HOME" > src/local.properties
+
+          KS="$RUNNER_TEMP/release-keystore.p12"
+          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > "$KS"
+          CERT_SHA="$(keytool -exportcert -storetype PKCS12 -keystore "$KS" -storepass:env ANDROID_STORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" 2>/dev/null | sha256sum | cut -d' ' -f1)"
+          [ "$CERT_SHA" = "$PIN" ]
+
+          cd src
+          export KEYSTORE_FILE="$KS" KEYSTORE_PASSWORD="$ANDROID_STORE_PASSWORD" KEY_ALIAS="$ANDROID_KEY_ALIAS" KEY_PASSWORD="$ANDROID_KEY_PASSWORD"
+          java -cp gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain :app:assembleRelease --no-daemon
+
+          APK="$(find app/build/outputs/apk/release -name '*.apk' -print -quit || true)"
+          echo "APK=$APK"
+          [ -f "$APK" ] || { find app/build/outputs -maxdepth 4 -type f | head -40; exit 1; }
+          TOOLS="$ANDROID_HOME/build-tools/37.0.0"
+          java -jar "$TOOLS/lib/apksigner.jar" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/cert.txt" || { echo "apksigner verify failed"; cat "$RUNNER_TEMP/cert.txt"; exit 1; }
+          grep -Eq "certificate SHA-256 digest: ${PIN}$" "$RUNNER_TEMP/cert.txt" || { echo "certificate mismatch"; cat "$RUNNER_TEMP/cert.txt"; exit 1; }
+          "$TOOLS/aapt2" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
+          head -1 "$RUNNER_TEMP/badging.txt"
+          grep -Eq "^package: name='io.github.spolzermod.volna' versionCode='248' versionName='1.24.0' " "$RUNNER_TEMP/badging.txt" || { echo "badging mismatch"; head -5 "$RUNNER_TEMP/badging.txt"; exit 1; }
+          cp "$APK" "$RUNNER_TEMP/YandexMusicLite.apk"
+
+          cp "$RUNNER_TEMP/YandexMusicLite.apk" "$GITHUB_WORKSPACE/YandexMusicLite.apk"
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsar-zvuk-1.24.0-signed
+          path: YandexMusicLite.apk
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download signed APK
+        uses: actions/download-artifact@v4
+        with:
+          name: tsar-zvuk-1.24.0-signed
+          path: out
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp out/YandexMusicLite.apk ./YandexMusicLite.apk
+          cp "${SRC_ZIP}" ./tsar-zvuk-1.24.0-sources.zip
+          python3 - <<'PY'
+          import zipfile
+          z = zipfile.ZipFile("tsar-zvuk-1.24.0-sources.zip")
+          for name in ("LICENSE", "THIRD-PARTY-NOTICES.txt"):
+              for entry in z.namelist():
+                  if entry.lstrip("./") == name:
+                      open(name, "wb").write(z.read(entry))
+                      break
+          PY
+          sha256sum YandexMusicLite.apk tsar-zvuk-1.24.0-sources.zip THIRD-PARTY-NOTICES.txt LICENSE > SHA256SUMS.txt
+          gh release create "${TAG}" \
+            --title "Царь Звук 1.24.0" \
+            --notes-file release-notes-1.24.0.md \
+            YandexMusicLite.apk \
+            tsar-zvuk-1.24.0-sources.zip \
+            THIRD-PARTY-NOTICES.txt \
+            LICENSE \
+            SHA256SUMS.txt
+
