@@ -95,13 +95,30 @@
     return '';
   }
 
+  // Все сервисы всегда в списке: точная страница трека, а если её нет — поиск по «исполнитель + название».
+  var query = encodeURIComponent(((artist || '') + ' ' + (title || '')).trim());
+  function searchLink(kind) {
+    if (!title || !query) return '';
+    if (kind === 'ya') return 'https://music.yandex.ru/search?text=' + query;
+    if (kind === 'sp') return 'https://open.spotify.com/search/' + query;
+    if (kind === 'yt') return 'https://music.youtube.com/search?q=' + query;
+    if (kind === 'ap') return 'https://music.apple.com/ru/search?term=' + query;
+    if (kind === 'dz') return 'https://www.deezer.com/search/' + query;
+    return '';
+  }
+  var exact = {
+    ya: (p.get('ya_url') || (yandexId ? 'https://music.yandex.ru/track/' + yandexId : '')),
+    sp: service('sp', p.get('sp')),
+    yt: service('yt', p.get('yt')),
+    ap: service('ap', p.get('ap')),
+    dz: service('dz', p.get('dz'))
+  };
   var links = [
-    ['Царь Звук', p.get('tsar') || (yandexId ? 'tsarzvuk://track/' + yandexId : '')],
-    ['Яндекс Музыка', p.get('ya_url') || (yandexId ? 'https://music.yandex.ru/track/' + yandexId : '')],
-    ['Spotify', service('sp', p.get('sp'))],
-    ['YouTube Music', service('yt', p.get('yt'))],
-    ['Apple Music', service('ap', p.get('ap'))],
-    ['Deezer', service('dz', p.get('dz'))]
+    ['Яндекс Музыка', exact.ya || searchLink('ya'), !!exact.ya],
+    ['Spotify', exact.sp || searchLink('sp'), !!exact.sp],
+    ['YouTube Music', exact.yt || searchLink('yt'), !!exact.yt],
+    ['Apple Music', exact.ap || searchLink('ap'), !!exact.ap],
+    ['Deezer', exact.dz || searchLink('dz'), !!exact.dz]
   ];
 
   if (title) document.getElementById('title').textContent = title;
@@ -109,10 +126,13 @@
   if (cover) document.getElementById('cover').src = cover;
 
   var rows = document.getElementById('rows');
-  var shown = 0;
+  // «Царь Звук» — не кнопка, а подсказка: ссылка из мессенджера вставляется прямо в поиск приложения
+  var tsar = document.createElement('div');
+  tsar.className = 'row';
+  tsar.innerHTML = '<span class="dot"></span>Царь Звук — просто вставьте ссылку в поиск 😉';
+  rows.appendChild(tsar);
   links.forEach(function (item) {
     if (!item[1]) return;
-    shown++;
     var a = document.createElement('a');
     a.className = 'row';
     a.href = item[1];
@@ -121,29 +141,9 @@
     var dot = document.createElement('span');
     dot.className = 'dot';
     a.appendChild(dot);
-    a.appendChild(document.createTextNode(item[0]));
+    a.appendChild(document.createTextNode(item[0] + (item[2] ? '' : ' — найти')));
     rows.appendChild(a);
   });
-
-  // Nothing was passed but the name: fall back to searches, which still reach the song
-  if (!shown && title && artist) {
-    var q = encodeURIComponent(artist + ' ' + title);
-    [['Яндекс Музыка', 'https://music.yandex.ru/search?text=' + q],
-     ['Spotify', 'https://open.spotify.com/search/' + q],
-     ['YouTube Music', 'https://music.youtube.com/search?q=' + q],
-     ['Deezer', 'https://www.deezer.com/search/' + q]].forEach(function (item) {
-      var a = document.createElement('a');
-      a.className = 'row';
-      a.href = item[1];
-      a.target = '_blank';
-      a.rel = 'noopener';
-      var dot = document.createElement('span');
-      dot.className = 'dot';
-      a.appendChild(dot);
-      a.appendChild(document.createTextNode(item[0] + ' — найти'));
-      rows.appendChild(a);
-    });
-  }
 
   document.getElementById('note').textContent =
     'VK Музыки здесь нет: у сервиса нет публичного каталога, прямой ссылки на трек не существует, ' +
