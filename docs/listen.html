@@ -96,6 +96,7 @@
   }
 
   var links = [
+    ['Царь Звук', p.get('tsar') || (yandexId ? 'tsarzvuk://track/' + yandexId : '')],
     ['Яндекс Музыка', p.get('ya_url') || (yandexId ? 'https://music.yandex.ru/track/' + yandexId : '')],
     ['Spotify', service('sp', p.get('sp'))],
     ['YouTube Music', service('yt', p.get('yt'))],
